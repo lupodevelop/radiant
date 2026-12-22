@@ -2,7 +2,7 @@
 
 import exception
 import gleam/dynamic/decode
-import gleam/http.{type Method, Delete, Get, Options, Patch, Post, Put}
+import gleam/http.{type Method, Delete, Get, Head, Options, Patch, Post, Put}
 import gleam/http/response.{type Response}
 import gleam/int
 import gleam/json as gjson
@@ -165,8 +165,9 @@ pub fn serve_static(
 
   fn(next) {
     fn(req) {
+      let method = request.method(req)
       case string.split_once(request.req_path(req), base) {
-        Ok(#("", rest)) -> {
+        Ok(#("", rest)) if method == Get || method == Head -> {
           let rel_path =
             uri.percent_decode(rest)
             |> result.unwrap(rest)

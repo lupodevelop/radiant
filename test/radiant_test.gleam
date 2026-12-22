@@ -1857,3 +1857,17 @@ pub fn serve_static_decodes_path_test() {
   get("/assets/..%5c..%5csecret") |> radiant.should_have_status(404)
   get("/assets/a.css%00.png") |> radiant.should_have_status(404)
 }
+
+pub fn serve_static_only_get_and_head_test() {
+  let status = fn(method) {
+    radiant.handle(
+      static_router("/assets"),
+      radiant.test_request(method, "/assets/a.css"),
+    ).status
+  }
+
+  status(http.Get) |> should.equal(200)
+  status(http.Head) |> should.equal(200)
+  status(http.Post) |> should.equal(404)
+  status(http.Delete) |> should.equal(404)
+}
