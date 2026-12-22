@@ -33,7 +33,7 @@ radiant.middleware(radiant.cors(radiant.CorsConfig(
 
 Handles `OPTIONS` preflight automatically. `Access-Control-Allow-Origin` is only emitted when
 an allowed `Origin` header is present in the request. A normal OPTIONS request is passed to the
-router, and CORS responses include `Vary: Origin`.
+router. Every response carries `Vary: Origin`, added to any existing `Vary` value.
 
 ### `log`
 
@@ -62,7 +62,8 @@ crashing the process.
 ### `json_body`
 
 Parse the request body as JSON and store the result in context. Returns 400 if the body is not
-valid JSON or doesn't match the decoder. Skips parsing when the body is empty (GET, HEAD, DELETE).
+valid JSON or doesn't match the decoder. An empty body skips parsing for
+every method, POST included: handle the missing value in the handler.
 
 ```gleam
 pub fn payload_key() -> radiant.Key(CreateUser) {
@@ -78,9 +79,11 @@ let decoder = {
 radiant.new()
 |> radiant.middleware(radiant.json_body(payload_key(), decoder))
 |> radiant.post("/users", fn(req) {
-  let assert Ok(payload) = radiant.get_context(req, payload_key())
-  // payload: CreateUser — no Dynamic, no decoding in the handler
-  ...
+  case radiant.get_context(req, payload_key()) {
+    // payload: CreateUser — no Dynamic, no decoding in the handler
+    Ok(payload) -> radiant.created(payload.name)
+    Error(_) -> radiant.bad_request_with("missing body")
+  }
 })
 ```
 
@@ -96,7 +99,8 @@ radiant.middleware(radiant.serve_static(prefix: "/assets", from: "priv/static", 
 ```
 
 Strips the prefix, resolves the file path inside the directory, and serves it with MIME detection.
-Falls through to the next handler if the file doesn't exist. Use any IO library or an in-memory
+Only GET and HEAD are served. Falls through to the next handler if the file doesn't exist.
+`from` cannot be empty. Use any IO library or an in-memory
 implementation for tests.
 
 ## Custom middleware
@@ -131,8 +135,10 @@ let create_user =
   radiant.wrap(
     radiant.json_body(payload_key(), user_decoder),
     fn(req) {
-      let assert Ok(user) = radiant.get_context(req, payload_key())
-      radiant.created(user.name)
+      case radiant.get_context(req, payload_key()) {
+        Ok(user) -> radiant.created(user.name)
+        Error(_) -> radiant.bad_request_with("missing body")
+      }
     },
   )
 
@@ -147,7 +153,8 @@ authentication or authorization.
 ## Context key namespacing
 
 `radiant.key("user")` is backed by the string `"user"`. If two middlewares call `key("user")`
-but expect different types, they silently overwrite each other in the context dict.
+but expect different types, they overwrite each other, and reading the value with the wrong type
+can crash the handler.
 
 **Always use namespaced key names:**
 

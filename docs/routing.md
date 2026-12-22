@@ -13,6 +13,12 @@
 Priority is **structural**, not registration-order. `/users/admin` always beats `/users/<id:int>`,
 even if the capture was registered first. `<id:int>` always beats `:name` for integer segments.
 
+## Wildcards and file paths
+
+Path values are percent-decoded, so a wildcard can contain `..`: a request for
+`/files/..%2F..%2Fetc/passwd` yields `../../etc/passwd`. Never pass a wildcard to the file system
+without rejecting `..` segments. `serve_static` already strips them.
+
 ## Startup validations
 
 Radiant panics at route registration (startup), not at request time, if:
@@ -20,7 +26,10 @@ Radiant panics at route registration (startup), not at request time, if:
 - A `Param` name doesn't exist in the pattern (`validate_param`)
 - Two captures of the same type exist at the same depth under the same prefix (`check_capture_ambiguity`)
 - A wildcard `*name` appears before the last segment in a pattern
+- An `int` param is used on a wildcard
 - Two captures in the same pattern share the same name
+
+`scope` and `mount` run the same checks on the full path, prefix included.
 
 These are configuration errors — they should be caught in CI, not in production.
 
@@ -111,9 +120,8 @@ Useful for startup logging, contract tests, or API documentation generation.
 **405 Method Not Allowed**: if a path matches but the method doesn't, Radiant returns 405 with a
 correct `Allow` header listing registered methods. No manual handling needed.
 
-**HEAD → GET fallback**: HEAD requests automatically fall through to the registered GET handler
-and strip the response body, per RFC 9110 §9.3.2. Explicit HEAD routes also have their response
-body stripped.
+**HEAD**: HEAD requests resolve to the same route as GET, unless that pattern has an explicit HEAD
+route. The response body is always stripped, per RFC 9110 §9.3.2.
 
 **QUERY**: the `QUERY` method from RFC 10008 is available through
 `radiant.query_route(...)` and `radiant.query_method`. The current `gleam/http` version

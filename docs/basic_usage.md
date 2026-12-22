@@ -153,4 +153,6 @@ radiant.new()
 |> radiant.mount("/admin", admin_router)
 ```
 
-`scope` builds routes in the parent context. `mount` preserves the sub-router's middleware stack independently.
+Middleware added inside `scope` or to a mounted router applies only to its own routes. It does not
+run for unmatched paths (404) or methods (405) under the prefix. A `fallback` set there is ignored:
+only the outer router's fallback is used.
