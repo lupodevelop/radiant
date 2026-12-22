@@ -1,5 +1,5 @@
 import gleam/dict.{type Dict}
-import gleam/http.{type Method}
+import gleam/http.{type Method, Get, Head}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -14,6 +14,10 @@ pub type Node(handler) {
     wildcards: Dict(Method, #(String, handler)),
   )
 }
+
+/// A matched handler, the method it was registered for, and the path params.
+pub type Match(handler) =
+  #(handler, Method, Dict(String, String))
 
 pub fn new() -> Node(handler) {
   Node(
@@ -194,7 +198,7 @@ pub fn match(
   node: Node(handler),
   method: Method,
   segments: List(String),
-) -> Result(#(handler, Dict(String, String)), Nil) {
+) -> Result(Match(handler), Nil) {
   do_match(node, method, segments, dict.new())
 }
 
@@ -203,11 +207,11 @@ fn do_match(
   method: Method,
   segments: List(String),
   params: Dict(String, String),
-) -> Result(#(handler, Dict(String, String)), Nil) {
+) -> Result(Match(handler), Nil) {
   case segments {
     [] ->
-      case dict.get(node.handlers, method) {
-        Ok(h) -> Ok(#(h, params))
+      case find_method(node.handlers, method) {
+        Ok(#(handler, matched)) -> Ok(#(handler, matched, params))
         Error(_) -> try_wildcard(node, method, [], params)
       }
     [seg, ..rest] -> {
@@ -239,7 +243,7 @@ fn try_captures(
   seg: String,
   rest: List(String),
   params: Dict(String, String),
-) -> Result(#(handler, Dict(String, String)), Nil) {
+) -> Result(Match(handler), Nil) {
   case captures {
     [] -> Error(Nil)
     [#(name, ptype, child), ..remaining] -> {
@@ -268,12 +272,26 @@ fn try_wildcard(
   method: Method,
   segments: List(String),
   params: Dict(String, String),
-) -> Result(#(handler, Dict(String, String)), Nil) {
-  dict.get(node.wildcards, method)
-  |> result.map(fn(entry) {
-    let #(name, handler) = entry
-    #(handler, dict.insert(params, name, string.join(segments, "/")))
+) -> Result(Match(handler), Nil) {
+  find_method(node.wildcards, method)
+  |> result.map(fn(found) {
+    let #(#(name, handler), matched) = found
+    #(handler, matched, dict.insert(params, name, string.join(segments, "/")))
   })
+}
+
+/// Look up a method on one node. HEAD falls back to GET here, not after the
+/// whole tree has been searched, so both resolve to the same route.
+fn find_method(
+  entries: Dict(Method, entry),
+  method: Method,
+) -> Result(#(entry, Method), Nil) {
+  case dict.get(entries, method), method {
+    Ok(entry), _ -> Ok(#(entry, method))
+    Error(_), Head ->
+      dict.get(entries, Get) |> result.map(fn(entry) { #(entry, Get) })
+    Error(_), _ -> Error(Nil)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +303,12 @@ pub fn allowed_methods(
   segments: List(String),
 ) -> List(Method) {
   do_allowed(node, segments)
+  |> list.flat_map(fn(method) {
+    case method {
+      Get -> [Get, Head]
+      _ -> [method]
+    }
+  })
   |> list.unique
 }
 

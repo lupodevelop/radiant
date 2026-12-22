@@ -70,7 +70,7 @@ pub fn method_mismatch_test() {
 
   let resp = radiant.handle(router, radiant.test_post("/users", ""))
   resp.status |> should.equal(405)
-  response.get_header(resp, "allow") |> should.equal(Ok("GET"))
+  response.get_header(resp, "allow") |> should.equal(Ok("GET, HEAD"))
 }
 
 pub fn head_falls_through_to_get_test() {
@@ -774,9 +774,9 @@ pub fn method_not_allowed_multiple_methods_test() {
 
   let resp = radiant.handle(router, radiant.test_delete("/items"))
   resp.status |> should.equal(405)
-  // Allow header should contain both GET and POST
+  // GET implies HEAD
   let assert Ok(allow) = response.get_header(resp, "allow")
-  allow |> should.equal("GET, POST")
+  allow |> should.equal("GET, HEAD, POST")
 }
 
 pub fn true_not_found_returns_404_test() {
@@ -1753,4 +1753,63 @@ pub fn empty_typed_capture_name_panics_test() {
   let ok = fn(_req) { radiant.ok("ok") }
   should_panic(fn() { radiant.new() |> radiant.get("/<:int>", ok) })
   should_panic(fn() { radiant.new() |> radiant.get("/<:string>", ok) })
+}
+
+// ---------------------------------------------------------------------------
+// HEAD — same route as GET, never a body
+// ---------------------------------------------------------------------------
+
+pub fn head_prefers_specific_get_over_catch_all_test() {
+  let router =
+    radiant.new()
+    |> radiant.get("/users", fn(_req) { radiant.ok("users") })
+    |> radiant.any("/*rest", fn(_req) { radiant.not_found() })
+
+  radiant.handle(router, radiant.test_head("/users"))
+  |> radiant.should_have_status(200)
+}
+
+pub fn explicit_head_wins_on_same_pattern_test() {
+  let router =
+    radiant.new()
+    |> radiant.get("/a", fn(_req) { radiant.ok("get") })
+    |> radiant.route(http.Head, "/a", fn(_req) { radiant.no_content() })
+    |> radiant.get("/f/*rest", fn(_req) { radiant.ok("get") })
+    |> radiant.route(http.Head, "/f/*rest", fn(_req) { radiant.no_content() })
+
+  radiant.handle(router, radiant.test_head("/a"))
+  |> radiant.should_have_status(204)
+  radiant.handle(router, radiant.test_head("/f/x"))
+  |> radiant.should_have_status(204)
+}
+
+pub fn head_never_returns_a_body_test() {
+  let with_body = fn(_req) { radiant.not_found_with("missing") }
+  let head = radiant.test_head("/x")
+
+  radiant.new()
+  |> radiant.fallback(with_body)
+  |> radiant.handle(head)
+  |> radiant.should_have_status(404)
+  |> radiant.should_have_body("")
+
+  radiant.new()
+  |> radiant.middleware(fn(_next) { with_body })
+  |> radiant.handle(head)
+  |> radiant.should_have_status(404)
+  |> radiant.should_have_body("")
+}
+
+pub fn allow_lists_head_with_get_test() {
+  let ok = fn(_req) { radiant.ok("ok") }
+
+  radiant.new()
+  |> radiant.get("/a", ok)
+  |> radiant.handle(radiant.test_delete("/a"))
+  |> radiant.should_have_header("allow", "GET, HEAD")
+
+  radiant.new()
+  |> radiant.post("/a", ok)
+  |> radiant.handle(radiant.test_head("/a"))
+  |> radiant.should_have_header("allow", "POST")
 }
