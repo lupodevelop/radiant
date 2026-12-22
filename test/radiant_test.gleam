@@ -1930,3 +1930,10 @@ pub fn query_float_accepts_integers_test() {
   // Too large for a float: an error, not a crash.
   status(string.repeat("9", 400)) |> should.equal(400)
 }
+
+pub fn path_for_rejects_empty_param_test() {
+  radiant.path_for("/users/:name", [#("name", "")])
+  |> should.equal(Error(radiant.MissingPathParam("name")))
+  radiant.path_for("/files/*rest", [#("rest", "")])
+  |> should.equal(Ok("/files/"))
+}
