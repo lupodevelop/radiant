@@ -50,9 +50,14 @@ pub fn parse(pattern: String) -> List(Segment) {
         _ -> Literal(s)
       }
     })
-  let _ = check_wildcard_position(segments, pattern)
-  let _ = check_duplicate_names(segments, pattern)
+  validate(segments, pattern)
   segments
+}
+
+/// Panics if a wildcard is not the last segment or a name is used twice.
+pub fn validate(segments: List(Segment), pattern: String) -> Nil {
+  check_wildcard_position(segments, pattern)
+  check_duplicate_names(segments, pattern)
 }
 
 fn check_wildcard_position(segments: List(Segment), pattern: String) -> Nil {

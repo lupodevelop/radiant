@@ -518,9 +518,8 @@ pub fn mount(router: Router, prefix: String, sub_router: Router) -> Router {
       list.fold(sub_router.middlewares, handler, fn(h, mw) { mw(h) })
 
     let full_segments = list.append(prefix_segs, segments)
-    let new_tree =
-      tree.insert(acc_router.tree, method, full_segments, with_middlewares)
-    Router(..acc_router, tree: new_tree)
+    ipath.validate(full_segments, segments_to_pattern(full_segments))
+    add_route_raw(acc_router, method, full_segments, with_middlewares)
   })
 }
 

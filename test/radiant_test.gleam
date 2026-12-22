@@ -1,3 +1,4 @@
+import exception
 import gleam/dynamic/decode
 import gleam/http
 import gleam/http/request
@@ -1685,4 +1686,40 @@ pub fn scope_applies_middleware_test() {
   |> radiant.should_have_status(401)
   radiant.handle(router, radiant.test_get("/open"))
   |> radiant.should_have_status(200)
+}
+
+fn should_panic(build: fn() -> a) -> Nil {
+  exception.rescue(build) |> should.be_error()
+  Nil
+}
+
+pub fn nested_routes_are_validated_test() {
+  let ok = fn(_req) { radiant.ok("ok") }
+  let base = radiant.new() |> radiant.get("/a/:x", ok)
+
+  should_panic(fn() { radiant.scope(base, "/a", radiant.get(_, "/:y", ok)) })
+  should_panic(fn() {
+    radiant.mount(base, "/a", radiant.new() |> radiant.get("/:y", ok))
+  })
+  should_panic(fn() {
+    radiant.scope(radiant.new(), "/u/<id:int>", radiant.get(
+      _,
+      "/p/<id:int>",
+      ok,
+    ))
+  })
+  should_panic(fn() {
+    radiant.scope(radiant.new(), "/u/*rest", radiant.get(_, "/p", ok))
+  })
+}
+
+pub fn nested_duplicate_route_first_wins_test() {
+  radiant.new()
+  |> radiant.get("/a/x", fn(_req) { radiant.ok("first") })
+  |> radiant.scope(
+    "/a",
+    radiant.get(_, "/x", fn(_req) { radiant.ok("second") }),
+  )
+  |> radiant.handle(radiant.test_get("/a/x"))
+  |> radiant.should_have_body("first")
 }
