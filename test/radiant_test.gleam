@@ -1813,3 +1813,94 @@ pub fn allow_lists_head_with_get_test() {
   |> radiant.handle(radiant.test_head("/a"))
   |> radiant.should_have_header("allow", "POST")
 }
+
+// ---------------------------------------------------------------------------
+// Static files and CORS — edge cases
+// ---------------------------------------------------------------------------
+
+// Serves every path and returns the resolved path as the body.
+fn static_router(prefix: String) -> radiant.Router {
+  let fs =
+    radiant.FileSystem(read_bits: fn(p) { Ok(<<p:utf8>>) }, is_file: fn(_) {
+      True
+    })
+  radiant.new()
+  |> radiant.middleware(radiant.serve_static(prefix, "pub", fs))
+}
+
+pub fn serve_static_prefix_boundary_test() {
+  radiant.handle(static_router("/assets"), radiant.test_get("/assets-x/a.css"))
+  |> radiant.should_have_status(404)
+
+  use prefix <- list.each(["/assets", "assets", "/assets/"])
+  radiant.handle(static_router(prefix), radiant.test_get("/assets/a.css"))
+  |> radiant.should_have_body("pub/a.css")
+}
+
+pub fn serve_static_root_prefix_test() {
+  radiant.handle(static_router("/"), radiant.test_get("/a.css"))
+  |> radiant.should_have_body("pub/a.css")
+}
+
+pub fn serve_static_empty_directory_panics_test() {
+  should_panic(fn() { radiant.serve_static("/assets", "", mock_fs()) })
+}
+
+pub fn serve_static_decodes_path_test() {
+  let get = fn(path) {
+    radiant.handle(static_router("/assets"), radiant.test_get(path))
+  }
+
+  get("/assets/my%20file.css") |> radiant.should_have_body("pub/my file.css")
+  get("/assets/%2e%2e/%2e%2e%2fetc/passwd")
+  |> radiant.should_have_body("pub/etc/passwd")
+  get("/assets/..%5c..%5csecret") |> radiant.should_have_status(404)
+  get("/assets/a.css%00.png") |> radiant.should_have_status(404)
+}
+
+pub fn serve_static_only_get_and_head_test() {
+  let status = fn(method) {
+    radiant.handle(
+      static_router("/assets"),
+      radiant.test_request(method, "/assets/a.css"),
+    ).status
+  }
+
+  status(http.Get) |> should.equal(200)
+  status(http.Head) |> should.equal(200)
+  status(http.Post) |> should.equal(404)
+  status(http.Delete) |> should.equal(404)
+}
+
+fn cors_vary(existing: List(String), origin: Result(String, Nil)) -> String {
+  let config =
+    radiant.CorsConfig(..radiant.default_cors(), origins: ["https://a.com"])
+  let router =
+    radiant.new()
+    |> radiant.middleware(radiant.cors(config))
+    |> radiant.get("/", fn(_req) {
+      list.fold(existing, radiant.ok("ok"), fn(resp, v) {
+        radiant.with_header(resp, "vary", v)
+      })
+    })
+  let req = case origin {
+    Ok(o) -> radiant.test_get("/") |> request.set_header("origin", o)
+    Error(Nil) -> radiant.test_get("/")
+  }
+  radiant.handle(router, req)
+  |> response.get_header("vary")
+  |> should.be_ok()
+}
+
+pub fn cors_preserves_vary_test() {
+  let allowed = Ok("https://a.com")
+  cors_vary(["accept-encoding"], allowed)
+  |> should.equal("accept-encoding, origin")
+  cors_vary(["Accept, Origin"], allowed) |> should.equal("Accept, Origin")
+  cors_vary(["*"], allowed) |> should.equal("*")
+}
+
+pub fn cors_varies_without_allowed_origin_test() {
+  cors_vary([], Error(Nil)) |> should.equal("origin")
+  cors_vary([], Ok("https://evil.com")) |> should.equal("origin")
+}

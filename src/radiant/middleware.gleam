@@ -2,13 +2,14 @@
 
 import exception
 import gleam/dynamic/decode
-import gleam/http.{type Method, Delete, Get, Options, Patch, Post, Put}
+import gleam/http.{type Method, Delete, Get, Head, Options, Patch, Post, Put}
 import gleam/http/response.{type Response}
 import gleam/int
 import gleam/json as gjson
 import gleam/list
 import gleam/result
 import gleam/string
+import gleam/uri
 import radiant/request
 import radiant/response as radiant_response
 import radiant/router
@@ -82,7 +83,7 @@ pub fn cors(config: CorsConfig) -> Middleware {
             int.to_string(config.max_age),
           )
         False -> {
-          let resp = next(req)
+          let resp = next(req) |> vary_on_origin
           case allowed {
             True ->
               resp
@@ -90,10 +91,23 @@ pub fn cors(config: CorsConfig) -> Middleware {
                 "access-control-allow-origin",
                 origin,
               )
-              |> radiant_response.with_header("vary", "origin")
             False -> resp
           }
         }
+      }
+    }
+  }
+}
+
+fn vary_on_origin(resp: Response(BitArray)) -> Response(BitArray) {
+  case response.get_header(resp, "vary") {
+    Error(_) -> radiant_response.with_header(resp, "vary", "origin")
+    Ok(value) -> {
+      let names =
+        string.split(string.lowercase(value), ",") |> list.map(string.trim)
+      case list.contains(names, "*") || list.contains(names, "origin") {
+        True -> resp
+        False -> radiant_response.with_header(resp, "vary", value <> ", origin")
       }
     }
   }
@@ -152,18 +166,24 @@ pub fn serve_static(
   from directory: String,
   via fs: FileSystem,
 ) -> Middleware {
-  let prefix = case string.starts_with(prefix, "/") {
-    True -> prefix
-    False -> "/" <> prefix
+  case directory {
+    "" ->
+      panic as "Radiant: serve_static directory cannot be empty. Use \".\" for the current directory."
+    _ -> Nil
+  }
+  let base = case string.split(prefix, "/") |> list.filter(fn(s) { s != "" }) {
+    [] -> "/"
+    segments -> "/" <> string.join(segments, "/") <> "/"
   }
 
   fn(next) {
     fn(req) {
-      let path = request.req_path(req)
-      case string.starts_with(path, prefix) {
-        True -> {
+      let method = request.method(req)
+      case string.split_once(request.req_path(req), base) {
+        Ok(#("", rest)) if method == Get || method == Head -> {
           let rel_path =
-            string.drop_start(path, string.length(prefix))
+            uri.percent_decode(rest)
+            |> result.unwrap(rest)
             |> string.split("/")
             |> list.filter(fn(s) { s != "" && s != ".." })
             |> string.join("/")
@@ -173,7 +193,12 @@ pub fn serve_static(
             _ -> directory <> "/" <> rel_path
           }
 
-          case fs.is_file(full_path) {
+          // Backslashes are separators on Windows; NUL truncates C paths.
+          let safe =
+            !string.contains(rel_path, "\\")
+            && !string.contains(rel_path, "\u{0000}")
+
+          case safe && fs.is_file(full_path) {
             True -> {
               case fs.read_bits(full_path) {
                 Ok(bits) -> {
@@ -188,7 +213,7 @@ pub fn serve_static(
             False -> next(req)
           }
         }
-        False -> next(req)
+        _ -> next(req)
       }
     }
   }
