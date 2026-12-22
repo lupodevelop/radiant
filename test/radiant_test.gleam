@@ -1904,3 +1904,29 @@ pub fn cors_varies_without_allowed_origin_test() {
   cors_vary([], Error(Nil)) |> should.equal("origin")
   cors_vary([], Ok("https://evil.com")) |> should.equal("origin")
 }
+
+// ---------------------------------------------------------------------------
+// Query and reverse routing — edge cases
+// ---------------------------------------------------------------------------
+
+pub fn query_float_accepts_integers_test() {
+  let status = fn(raw) {
+    radiant.new()
+    |> radiant.get("/", fn(req) {
+      case radiant.query_float(req, "n") {
+        Ok(n) if n == 10.0 || n == -10.0 -> radiant.ok("ok")
+        _ -> radiant.bad_request()
+      }
+    })
+    |> radiant.handle(radiant.test_get("/?n=" <> raw))
+    |> fn(resp) { resp.status }
+  }
+
+  status("10") |> should.equal(200)
+  status("-10") |> should.equal(200)
+  status("10.0") |> should.equal(200)
+  status("ten") |> should.equal(400)
+  status("") |> should.equal(400)
+  // Too large for a float: an error, not a crash.
+  status(string.repeat("9", 400)) |> should.equal(400)
+}
