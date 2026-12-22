@@ -1662,3 +1662,27 @@ pub fn focused_modules_interoperate_with_facade_test() {
   |> radiant_testing.should_have_status(200)
   |> radiant_testing.should_have_body("GET:alice:42")
 }
+
+// ---------------------------------------------------------------------------
+// Scope and mount — middleware and validation
+// ---------------------------------------------------------------------------
+
+fn deny_all(_next) {
+  fn(_req) { radiant.unauthorized() }
+}
+
+pub fn scope_applies_middleware_test() {
+  let router =
+    radiant.new()
+    |> radiant.get("/open", fn(_req) { radiant.ok("open") })
+    |> radiant.scope("/admin", fn(r) {
+      r
+      |> radiant.middleware(deny_all)
+      |> radiant.get("/secret", fn(_req) { radiant.ok("secret") })
+    })
+
+  radiant.handle(router, radiant.test_get("/admin/secret"))
+  |> radiant.should_have_status(401)
+  radiant.handle(router, radiant.test_get("/open"))
+  |> radiant.should_have_status(200)
+}
