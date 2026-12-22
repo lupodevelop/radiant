@@ -504,16 +504,7 @@ pub fn scope(
   prefix: String,
   builder: fn(Router) -> Router,
 ) -> Router {
-  let scoped = builder(new())
-  let prefix_segs = ipath.parse(prefix)
-  let sub_routes = tree.to_routes(scoped.tree)
-
-  list.fold(sub_routes, router, fn(acc_router, r) {
-    let #(method, segments, handler) = r
-    let full_segments = list.append(prefix_segs, segments)
-    let new_tree = tree.insert(acc_router.tree, method, full_segments, handler)
-    Router(..acc_router, tree: new_tree)
-  })
+  mount(router, prefix, builder(new()))
 }
 
 pub fn mount(router: Router, prefix: String, sub_router: Router) -> Router {
