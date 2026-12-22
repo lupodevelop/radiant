@@ -1871,3 +1871,31 @@ pub fn serve_static_only_get_and_head_test() {
   status(http.Post) |> should.equal(404)
   status(http.Delete) |> should.equal(404)
 }
+
+fn cors_vary(existing: List(String), origin: Result(String, Nil)) -> String {
+  let config =
+    radiant.CorsConfig(..radiant.default_cors(), origins: ["https://a.com"])
+  let router =
+    radiant.new()
+    |> radiant.middleware(radiant.cors(config))
+    |> radiant.get("/", fn(_req) {
+      list.fold(existing, radiant.ok("ok"), fn(resp, v) {
+        radiant.with_header(resp, "vary", v)
+      })
+    })
+  let req = case origin {
+    Ok(o) -> radiant.test_get("/") |> request.set_header("origin", o)
+    Error(Nil) -> radiant.test_get("/")
+  }
+  radiant.handle(router, req)
+  |> response.get_header("vary")
+  |> should.be_ok()
+}
+
+pub fn cors_preserves_vary_test() {
+  let allowed = Ok("https://a.com")
+  cors_vary(["accept-encoding"], allowed)
+  |> should.equal("accept-encoding, origin")
+  cors_vary(["Accept, Origin"], allowed) |> should.equal("Accept, Origin")
+  cors_vary(["*"], allowed) |> should.equal("*")
+}

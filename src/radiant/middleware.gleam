@@ -91,10 +91,24 @@ pub fn cors(config: CorsConfig) -> Middleware {
                 "access-control-allow-origin",
                 origin,
               )
-              |> radiant_response.with_header("vary", "origin")
+              |> vary_on_origin
             False -> resp
           }
         }
+      }
+    }
+  }
+}
+
+fn vary_on_origin(resp: Response(BitArray)) -> Response(BitArray) {
+  case response.get_header(resp, "vary") {
+    Error(_) -> radiant_response.with_header(resp, "vary", "origin")
+    Ok(value) -> {
+      let names =
+        string.split(string.lowercase(value), ",") |> list.map(string.trim)
+      case list.contains(names, "*") || list.contains(names, "origin") {
+        True -> resp
+        False -> radiant_response.with_header(resp, "vary", value <> ", origin")
       }
     }
   }
