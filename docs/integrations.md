@@ -19,6 +19,11 @@ pub fn main() {
       let resp = radiant.handle(router, req)
       response.set_body(resp, mist.Bytes(bytes_tree.from_bit_array(resp.body)))
     })
+    |> mist.read_request_body(
+      bytes_limit: 4_194_304,
+      failure_response: response.new(413)
+        |> response.set_body(mist.Bytes(bytes_tree.new())),
+    )
     |> mist.port(8080)
     |> mist.start()
 
@@ -26,26 +31,29 @@ pub fn main() {
 }
 ```
 
-`radiant.handle` accepts `Request(BitArray)` — exactly what Mist provides. The only wrapping
-needed is converting `BitArray` to `mist.Bytes` in the response body.
+`radiant.handle` accepts `Request(BitArray)`. `mist.read_request_body` reads the body before the
+handler runs and answers 413 above the limit. The response body is wrapped in `mist.Bytes`.
 
 ## Wisp
 
 Wisp uses a `Connection` body type, so the body must be read before passing to Radiant:
 
 ```gleam
+import gleam/bytes_tree
+import gleam/http/response
 import radiant
 import wisp
 
 pub fn handle_request(req: wisp.Request) -> wisp.Response {
   use <- wisp.log_request(req)
   use body <- wisp.require_bit_array_body(req)
-  radiant.handle_with(router, req, body)
+  let resp = radiant.handle_with(my_router(), req, body)
+  response.set_body(resp, wisp.Bytes(bytes_tree.from_bit_array(resp.body)))
 }
 ```
 
 `handle_with` accepts a request with any body type plus a separately-read `BitArray`, bridging
-Wisp's body model with Radiant's.
+Wisp's body model with Radiant's. The response body is wrapped in `wisp.Bytes`.
 
 ### When to use Mist + Radiant vs Wisp + Radiant
 

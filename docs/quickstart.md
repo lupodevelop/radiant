@@ -38,6 +38,11 @@ pub fn main() {
       let resp = radiant.handle(router, req)
       response.set_body(resp, mist.Bytes(bytes_tree.from_bit_array(resp.body)))
     })
+    |> mist.read_request_body(
+      bytes_limit: 4_194_304,
+      failure_response: response.new(413)
+        |> response.set_body(mist.Bytes(bytes_tree.new())),
+    )
     |> mist.port(8080)
     |> mist.start()
 
@@ -48,7 +53,7 @@ pub fn main() {
 ## 3. Start it with Mist
 
 ```sh
-gleam dev
+gleam run
 # → listening on :8080
 
 curl localhost:8080/users/42
