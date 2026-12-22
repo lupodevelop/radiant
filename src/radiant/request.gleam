@@ -159,7 +159,7 @@ pub fn query_float(req: Req, key: String) -> Result(Float, RadiantError) {
   case query(req, key) {
     Error(error) -> Error(error)
     Ok(value) ->
-      case float.parse(value) {
+      case float.parse(value) |> result.or(float.parse(value <> ".0")) {
         Ok(parsed) -> Ok(parsed)
         Error(_) -> Error(InvalidFloatQuery(key, value))
       }
@@ -197,5 +197,4 @@ pub fn get_context(req: Req, k: Key(a)) -> Result(a, RadiantError) {
 }
 
 @external(erlang, "gleam_stdlib", "identity")
-@external(javascript, "../gleam_stdlib.mjs", "identity")
 fn unsafe_coerce(a: a) -> b

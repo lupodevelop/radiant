@@ -590,9 +590,10 @@ pub fn path_for(
       case seg {
         ipath.Literal(s) -> Ok(s)
         ipath.Capture(name, _) ->
-          dict.get(lookup, name)
-          |> result.replace_error(radiant_request.MissingPathParam(name))
-          |> result.map(uri.percent_encode)
+          case dict.get(lookup, name) {
+            Ok("") | Error(_) -> Error(radiant_request.MissingPathParam(name))
+            Ok(value) -> Ok(uri.percent_encode(value))
+          }
         ipath.Wildcard(name) ->
           dict.get(lookup, name)
           |> result.replace_error(radiant_request.MissingPathParam(name))
