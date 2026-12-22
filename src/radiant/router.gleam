@@ -791,6 +791,19 @@ fn validate_param(
   pattern: String,
 ) -> Nil {
   case
+    p.ptype == ipath.IntT && list.contains(segments, ipath.Wildcard(p.name))
+  {
+    True ->
+      panic as {
+        "Radiant: int param '"
+        <> p.name
+        <> "' cannot be used on a wildcard in pattern '"
+        <> pattern
+        <> "'. Use str instead."
+      }
+    False -> Nil
+  }
+  case
     list.any(segments, fn(seg) {
       case seg {
         ipath.Capture(name, _) -> name == p.name

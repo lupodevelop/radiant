@@ -1739,3 +1739,12 @@ pub fn wildcard_names_are_kept_per_method_test() {
   radiant.handle(router, radiant.test_post("/files/c", ""))
   |> radiant.should_have_body("c")
 }
+
+pub fn int_param_on_wildcard_panics_test() {
+  should_panic(fn() {
+    radiant.new()
+    |> radiant.get1("/files/*path", radiant.int("path"), fn(_req, _path) {
+      radiant.ok("ok")
+    })
+  })
+}
