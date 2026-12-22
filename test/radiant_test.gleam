@@ -1813,3 +1813,31 @@ pub fn allow_lists_head_with_get_test() {
   |> radiant.handle(radiant.test_head("/a"))
   |> radiant.should_have_header("allow", "POST")
 }
+
+// ---------------------------------------------------------------------------
+// Static files and CORS — edge cases
+// ---------------------------------------------------------------------------
+
+// Serves every path and returns the resolved path as the body.
+fn static_router(prefix: String) -> radiant.Router {
+  let fs =
+    radiant.FileSystem(read_bits: fn(p) { Ok(<<p:utf8>>) }, is_file: fn(_) {
+      True
+    })
+  radiant.new()
+  |> radiant.middleware(radiant.serve_static(prefix, "pub", fs))
+}
+
+pub fn serve_static_prefix_boundary_test() {
+  radiant.handle(static_router("/assets"), radiant.test_get("/assets-x/a.css"))
+  |> radiant.should_have_status(404)
+
+  use prefix <- list.each(["/assets", "assets", "/assets/"])
+  radiant.handle(static_router(prefix), radiant.test_get("/assets/a.css"))
+  |> radiant.should_have_body("pub/a.css")
+}
+
+pub fn serve_static_root_prefix_test() {
+  radiant.handle(static_router("/"), radiant.test_get("/a.css"))
+  |> radiant.should_have_body("pub/a.css")
+}

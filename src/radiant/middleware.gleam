@@ -152,18 +152,17 @@ pub fn serve_static(
   from directory: String,
   via fs: FileSystem,
 ) -> Middleware {
-  let prefix = case string.starts_with(prefix, "/") {
-    True -> prefix
-    False -> "/" <> prefix
+  let base = case string.split(prefix, "/") |> list.filter(fn(s) { s != "" }) {
+    [] -> "/"
+    segments -> "/" <> string.join(segments, "/") <> "/"
   }
 
   fn(next) {
     fn(req) {
-      let path = request.req_path(req)
-      case string.starts_with(path, prefix) {
-        True -> {
+      case string.split_once(request.req_path(req), base) {
+        Ok(#("", rest)) -> {
           let rel_path =
-            string.drop_start(path, string.length(prefix))
+            rest
             |> string.split("/")
             |> list.filter(fn(s) { s != "" && s != ".." })
             |> string.join("/")
@@ -188,7 +187,7 @@ pub fn serve_static(
             False -> next(req)
           }
         }
-        False -> next(req)
+        _ -> next(req)
       }
     }
   }
