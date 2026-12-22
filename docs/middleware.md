@@ -8,7 +8,7 @@ radiant.new()
 |> radiant.middleware(radiant.cors(radiant.default_cors()))
 |> radiant.middleware(radiant.log(io.println))
 |> radiant.middleware(radiant.rescue(fn(err) {
-  io.debug(err)
+  io.println_error(string.inspect(err))
   radiant.internal_server_error()
 }))
 |> radiant.get("/", handler)
@@ -33,7 +33,7 @@ radiant.middleware(radiant.cors(radiant.CorsConfig(
 
 Handles `OPTIONS` preflight automatically. `Access-Control-Allow-Origin` is only emitted when
 an allowed `Origin` header is present in the request. A normal OPTIONS request is passed to the
-router, and CORS responses include `Vary: Origin`.
+router. Every response carries `Vary: Origin`, added to any existing `Vary` value.
 
 ### `log`
 
@@ -51,7 +51,7 @@ Logs `METHOD /path` before the handler and `METHOD /path → STATUS` after.
 
 ```gleam
 radiant.middleware(radiant.rescue(fn(err) {
-  io.debug(err)
+  io.println_error(string.inspect(err))
   radiant.internal_server_error()
 }))
 ```
@@ -62,10 +62,13 @@ crashing the process.
 ### `json_body`
 
 Parse the request body as JSON and store the result in context. Returns 400 if the body is not
-valid JSON or doesn't match the decoder. Skips parsing when the body is empty (GET, HEAD, DELETE).
+valid JSON or doesn't match the decoder. An empty body skips parsing for
+every method, POST included: handle the missing value in the handler.
 
 ```gleam
-pub const payload_key: radiant.Key(CreateUser) = radiant.key_named("routes", "create_user")
+pub fn payload_key() -> radiant.Key(CreateUser) {
+  radiant.key_named("routes", "create_user")
+}
 
 let decoder = {
   use name  <- decode.field("name", decode.string)
@@ -74,11 +77,13 @@ let decoder = {
 }
 
 radiant.new()
-|> radiant.middleware(radiant.json_body(payload_key, decoder))
+|> radiant.middleware(radiant.json_body(payload_key(), decoder))
 |> radiant.post("/users", fn(req) {
-  let assert Ok(payload) = radiant.get_context(req, payload_key)
-  // payload: CreateUser — no Dynamic, no decoding in the handler
-  ...
+  case radiant.get_context(req, payload_key()) {
+    // payload: CreateUser — no Dynamic, no decoding in the handler
+    Ok(payload) -> radiant.created(payload.name)
+    Error(_) -> radiant.bad_request_with("missing body")
+  }
 })
 ```
 
@@ -94,7 +99,8 @@ radiant.middleware(radiant.serve_static(prefix: "/assets", from: "priv/static", 
 ```
 
 Strips the prefix, resolves the file path inside the directory, and serves it with MIME detection.
-Falls through to the next handler if the file doesn't exist. Use any IO library or an in-memory
+Only GET and HEAD are served. Falls through to the next handler if the file doesn't exist.
+`from` cannot be empty. Use any IO library or an in-memory
 implementation for tests.
 
 ## Custom middleware
@@ -102,11 +108,17 @@ implementation for tests.
 A middleware is `fn(fn(Req) -> Response) -> fn(Req) -> Response`.
 
 ```gleam
+// gleam add gleam_time
+import gleam/time/duration
+import gleam/time/timestamp
+
 fn timing_middleware(next: fn(radiant.Req) -> Response(BitArray)) -> fn(radiant.Req) -> Response(BitArray) {
   fn(req) {
-    let start = erlang.system_time(erlang.Millisecond)
-    let resp  = next(req)
-    let elapsed = erlang.system_time(erlang.Millisecond) - start
+    let start = timestamp.system_time()
+    let resp = next(req)
+    let elapsed =
+      timestamp.difference(start, timestamp.system_time())
+      |> duration.to_milliseconds
     resp |> radiant.with_header("x-response-time", int.to_string(elapsed) <> "ms")
   }
 }
@@ -121,10 +133,12 @@ Use `wrap` when only one route needs a middleware:
 ```gleam
 let create_user =
   radiant.wrap(
-    radiant.json_body(payload_key, user_decoder),
+    radiant.json_body(payload_key(), user_decoder),
     fn(req) {
-      let assert Ok(user) = radiant.get_context(req, payload_key)
-      radiant.created(user.name)
+      case radiant.get_context(req, payload_key()) {
+        Ok(user) -> radiant.created(user.name)
+        Error(_) -> radiant.bad_request_with("missing body")
+      }
     },
   )
 
@@ -139,18 +153,29 @@ authentication or authorization.
 ## Context key namespacing
 
 `radiant.key("user")` is backed by the string `"user"`. If two middlewares call `key("user")`
-but expect different types, they silently overwrite each other in the context dict.
+but expect different types, they overwrite each other, and reading the value with the wrong type
+can crash the handler.
 
 **Always use namespaced key names:**
 
 ```gleam
 // Bad — collides with any other "user" key
-pub const user_key = radiant.key("user")
+pub fn user_key() -> radiant.Key(User) {
+  radiant.key("user")
+}
 
 // Good — module-qualified, collision-safe
-pub const user_key = radiant.key_named("auth_middleware", "user")
-pub const session_key = radiant.key_named("session_middleware", "session")
-pub const payload_key = radiant.key_named("routes", "create_user")
+pub fn user_key() -> radiant.Key(User) {
+  radiant.key_named("auth_middleware", "user")
+}
+
+pub fn session_key() -> radiant.Key(Session) {
+  radiant.key_named("session_middleware", "session")
+}
+
+pub fn payload_key() -> radiant.Key(CreateUser) {
+  radiant.key_named("routes", "create_user")
+}
 ```
 
 This matters most when you mix application and third-party middleware. `Key(a)` protects the

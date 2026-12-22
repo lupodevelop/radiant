@@ -13,6 +13,12 @@
 Priority is **structural**, not registration-order. `/users/admin` always beats `/users/<id:int>`,
 even if the capture was registered first. `<id:int>` always beats `:name` for integer segments.
 
+## Wildcards and file paths
+
+Path values are percent-decoded, so a wildcard can contain `..`: a request for
+`/files/..%2F..%2Fetc/passwd` yields `../../etc/passwd`. Never pass a wildcard to the file system
+without rejecting `..` segments. `serve_static` already strips them.
+
 ## Startup validations
 
 Radiant panics at route registration (startup), not at request time, if:
@@ -20,21 +26,32 @@ Radiant panics at route registration (startup), not at request time, if:
 - A `Param` name doesn't exist in the pattern (`validate_param`)
 - Two captures of the same type exist at the same depth under the same prefix (`check_capture_ambiguity`)
 - A wildcard `*name` appears before the last segment in a pattern
+- An `int` param is used on a wildcard
 - Two captures in the same pattern share the same name
+
+`scope` and `mount` run the same checks on the full path, prefix included.
 
 These are configuration errors — they should be caught in CI, not in production.
 
 ## Typed routes
 
 ```gleam
-pub const user_id = radiant.int("id")
-pub const post_id = radiant.int("pid")
-pub const slug    = radiant.str("slug")
+pub fn user_id() -> radiant.Param(Int) {
+  radiant.int("id")
+}
+
+pub fn post_id() -> radiant.Param(Int) {
+  radiant.int("pid")
+}
+
+pub fn slug() -> radiant.Param(String) {
+  radiant.str("slug")
+}
 
 router
-|> radiant.get1("/users/<id:int>", user_id, fn(_req, id) { ... })
-|> radiant.get2("/users/<id:int>/posts/<pid:int>", user_id, post_id, fn(_req, uid, pid) { ... })
-|> radiant.get1("/posts/<slug:string>", slug, fn(_req, s) { ... })
+|> radiant.get1("/users/<id:int>", user_id(), fn(_req, id) { ... })
+|> radiant.get2("/users/<id:int>/posts/<pid:int>", user_id(), post_id(), fn(_req, uid, pid) { ... })
+|> radiant.get1("/posts/<slug:string>", slug(), fn(_req, s) { ... })
 ```
 
 Variants exist for all methods: `get1`–`get6`, `post1`–`post6`, `put1`–`put6`, `patch1`–`patch6`, `delete1`–`delete6`.
@@ -63,16 +80,16 @@ radiant.path_for("/users/<id:int>", [#("id", "42")])
 radiant.path_for("/users/<id:int>", [])
 // → Error(MissingPathParam("id"))
 
-// Typed — pass the same Param constants used for routing
-radiant.path_for1("/users/<id:int>", user_id, 42)
+// Typed — pass the same Param functions used for routing
+radiant.path_for1("/users/<id:int>", user_id(), 42)
 // → Ok("/users/42")
 
-radiant.path_for2("/users/<id:int>/posts/<pid:int>", user_id, 1, post_id, 99)
+radiant.path_for2("/users/<id:int>/posts/<pid:int>", user_id(), 1, post_id(), 99)
 // → Ok("/users/1/posts/99")
 ```
 
-**Rename safety**: if you share the same `Param` constant between route registration and `path_for`,
-updating the constant's name is enough — `validate_param` panics at startup if the name no longer
+**Rename safety**: if you share the same `Param` function between route registration and `path_for`,
+updating the param name is enough — `get1` and friends panic at startup if the name no longer
 matches the pattern.
 
 **Pattern reuse**: define pattern strings as module-level constants to keep routing and URL building in sync:
@@ -80,9 +97,9 @@ matches the pattern.
 ```gleam
 pub const user_path = "/users/<id:int>"
 
-router |> radiant.get1(user_path, user_id, handler)
+router |> radiant.get1(user_path, user_id(), handler)
 
-radiant.path_for1(user_path, user_id, 42)
+radiant.path_for1(user_path, user_id(), 42)
 ```
 
 ## Route introspection
@@ -103,9 +120,8 @@ Useful for startup logging, contract tests, or API documentation generation.
 **405 Method Not Allowed**: if a path matches but the method doesn't, Radiant returns 405 with a
 correct `Allow` header listing registered methods. No manual handling needed.
 
-**HEAD → GET fallback**: HEAD requests automatically fall through to the registered GET handler
-and strip the response body, per RFC 9110 §9.3.2. Explicit HEAD routes also have their response
-body stripped.
+**HEAD**: HEAD requests resolve to the same route as GET, unless that pattern has an explicit HEAD
+route. The response body is always stripped, per RFC 9110 §9.3.2.
 
 **QUERY**: the `QUERY` method from RFC 10008 is available through
 `radiant.query_route(...)` and `radiant.query_method`. The current `gleam/http` version

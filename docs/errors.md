@@ -38,7 +38,7 @@ useful and prevents accidental conversion of malformed input into a generic 404.
 ## Reverse routing
 
 ```gleam
-case radiant.path_for1(user_path, user_id, id) {
+case radiant.path_for1(user_path, user_id(), id) {
   Ok(path) -> radiant.redirect(path)
   Error(radiant.MissingPathParam(name)) ->
     radiant.internal_server_error_with("route is missing " <> name)
@@ -54,7 +54,9 @@ encoding each individual segment.
 Use a namespace for every key:
 
 ```gleam
-pub const user_key = radiant.key_named("auth", "user")
+pub fn user_key() -> radiant.Key(User) {
+  radiant.key_named("auth", "user")
+}
 ```
 
 `Key(a)` protects the value type at compile time, but key identity remains name-based at runtime.

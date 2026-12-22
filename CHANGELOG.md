@@ -7,6 +7,36 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.1.0] — 2026-12-22
+
+Changes by Daniele.
+
+### Security
+
+- Middleware added inside `scope` now runs. It was silently dropped, so authentication applied
+  there never ran. Upgrade if you use middleware in `scope`.
+- `serve_static` no longer serves paths that only share the start of its prefix, such as
+  `/assets-private` for `/assets`, and panics if the directory is empty.
+- CORS adds `Vary: origin` to every response, so shared caches cannot reuse one for another origin.
+
+### Changed
+
+- `scope` and `mount` check the full path at startup. Ambiguous captures, repeated names and
+  wildcards in the prefix now panic; on duplicate routes the first one wins.
+- An `int` param on a wildcard and an empty name in a typed capture now panic at startup.
+- HEAD resolves to the same route as GET and never returns a body. `Allow` lists HEAD with GET.
+- `serve_static` answers only GET and HEAD, and decodes percent-encoded paths.
+- `path_for` returns `MissingPathParam` for an empty capture value.
+
+### Fixed
+
+- Wildcards with different names per method no longer overwrite each other.
+- CORS keeps the `Vary` value set by the handler.
+- `query_float` accepts integers such as `10`.
+- The README and guide examples compile again.
+
+---
+
 ## [2.0.0] — 2026-07-31
 
 - `any` now covers HEAD, OPTIONS, TRACE, CONNECT, and QUERY (RFC 10008).
