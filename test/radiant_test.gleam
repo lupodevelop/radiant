@@ -1754,3 +1754,31 @@ pub fn empty_typed_capture_name_panics_test() {
   should_panic(fn() { radiant.new() |> radiant.get("/<:int>", ok) })
   should_panic(fn() { radiant.new() |> radiant.get("/<:string>", ok) })
 }
+
+// ---------------------------------------------------------------------------
+// HEAD — same route as GET, never a body
+// ---------------------------------------------------------------------------
+
+pub fn head_prefers_specific_get_over_catch_all_test() {
+  let router =
+    radiant.new()
+    |> radiant.get("/users", fn(_req) { radiant.ok("users") })
+    |> radiant.any("/*rest", fn(_req) { radiant.not_found() })
+
+  radiant.handle(router, radiant.test_head("/users"))
+  |> radiant.should_have_status(200)
+}
+
+pub fn explicit_head_wins_on_same_pattern_test() {
+  let router =
+    radiant.new()
+    |> radiant.get("/a", fn(_req) { radiant.ok("get") })
+    |> radiant.route(http.Head, "/a", fn(_req) { radiant.no_content() })
+    |> radiant.get("/f/*rest", fn(_req) { radiant.ok("get") })
+    |> radiant.route(http.Head, "/f/*rest", fn(_req) { radiant.no_content() })
+
+  radiant.handle(router, radiant.test_head("/a"))
+  |> radiant.should_have_status(204)
+  radiant.handle(router, radiant.test_head("/f/x"))
+  |> radiant.should_have_status(204)
+}

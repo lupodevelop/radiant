@@ -527,43 +527,27 @@ pub fn handle(router: Router, req: Request(BitArray)) -> Response(BitArray) {
   let dispatch = fn(r: radiant_request.Req) -> Response(BitArray) {
     let segments = ipath.split(radiant_request.req_path(r))
     case tree.match(router.tree, radiant_request.method(r), segments) {
-      Ok(#(handler, params)) -> {
-        let resp = handler(radiant_request.with_params(r, params))
+      Ok(#(handler, method, params)) -> {
+        let resp =
+          r
+          |> radiant_request.with_params(params)
+          |> radiant_request.with_method(method)
+          |> handler
         case radiant_request.method(r) {
           Head -> Response(..resp, body: <<>>)
           _ -> resp
         }
       }
-      Error(Nil) -> {
-        let head_result = case radiant_request.method(r) {
-          Head ->
-            case tree.match(router.tree, Get, segments) {
-              Ok(#(handler, params)) ->
-                Ok(handler(
-                  r
-                  |> radiant_request.with_params(params)
-                  |> radiant_request.with_method(Get),
-                ))
-              Error(_) -> Error(Nil)
-            }
-          _ -> Error(Nil)
+      Error(Nil) ->
+        case tree.allowed_methods(router.tree, segments) {
+          [] -> router.fallback(r)
+          allowed ->
+            radiant_response.method_not_allowed(
+              allowed
+              |> list.map(http.method_to_string)
+              |> string.join(", "),
+            )
         }
-        case head_result {
-          Ok(resp) -> Response(..resp, body: <<>>)
-          Error(_) -> {
-            let allowed = tree.allowed_methods(router.tree, segments)
-            case allowed {
-              [] -> router.fallback(r)
-              _ ->
-                radiant_response.method_not_allowed(
-                  allowed
-                  |> list.map(http.method_to_string)
-                  |> string.join(", "),
-                )
-            }
-          }
-        }
-      }
     }
   }
 
