@@ -1723,3 +1723,19 @@ pub fn nested_duplicate_route_first_wins_test() {
   |> radiant.handle(radiant.test_get("/a/x"))
   |> radiant.should_have_body("first")
 }
+
+pub fn wildcard_names_are_kept_per_method_test() {
+  let router =
+    radiant.new()
+    |> radiant.get1("/files/*path", radiant.str("path"), fn(_req, path) {
+      radiant.ok(path)
+    })
+    |> radiant.post1("/files/*rest", radiant.str("rest"), fn(_req, rest) {
+      radiant.ok(rest)
+    })
+
+  radiant.handle(router, radiant.test_get("/files/a/b"))
+  |> radiant.should_have_body("a/b")
+  radiant.handle(router, radiant.test_post("/files/c", ""))
+  |> radiant.should_have_body("c")
+}

@@ -2,7 +2,7 @@ import gleam/dict.{type Dict}
 import gleam/http.{type Method}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import radiant/internal/path as ipath
 
@@ -11,12 +11,17 @@ pub type Node(handler) {
     handlers: Dict(Method, handler),
     literals: Dict(String, Node(handler)),
     captures: List(#(String, ipath.ParamType, Node(handler))),
-    wildcard: Option(#(String, Node(handler))),
+    wildcards: Dict(Method, #(String, handler)),
   )
 }
 
 pub fn new() -> Node(handler) {
-  Node(handlers: dict.new(), literals: dict.new(), captures: [], wildcard: None)
+  Node(
+    handlers: dict.new(),
+    literals: dict.new(),
+    captures: [],
+    wildcards: dict.new(),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -51,16 +56,12 @@ pub fn insert(
           // a more-constrained segment always takes priority at match time.
           Node(..node, captures: insert_capture(other, name, ptype, updated))
         }
-        ipath.Wildcard(name) -> {
-          let child = case node.wildcard {
-            Some(#(_, n)) -> n
-            None -> new()
-          }
+        // Path validation guarantees that a wildcard is the last segment.
+        ipath.Wildcard(name) ->
           Node(
             ..node,
-            wildcard: Some(#(name, insert(child, method, rest, handler))),
+            wildcards: dict.insert(node.wildcards, method, #(name, handler)),
           )
-        }
       }
   }
 }
@@ -125,10 +126,8 @@ pub fn get_handler(
             Error(_) -> Error(Nil)
           }
         ipath.Wildcard(_) ->
-          case node.wildcard {
-            Some(#(_, child)) -> get_handler(child, rest, method)
-            None -> Error(Nil)
-          }
+          dict.get(node.wildcards, method)
+          |> result.map(fn(entry) { entry.1 })
       }
   }
 }
@@ -270,14 +269,11 @@ fn try_wildcard(
   segments: List(String),
   params: Dict(String, String),
 ) -> Result(#(handler, Dict(String, String)), Nil) {
-  case node.wildcard {
-    None -> Error(Nil)
-    Some(#(name, child)) ->
-      case dict.get(child.handlers, method) {
-        Ok(h) -> Ok(#(h, dict.insert(params, name, string.join(segments, "/"))))
-        Error(_) -> Error(Nil)
-      }
-  }
+  dict.get(node.wildcards, method)
+  |> result.map(fn(entry) {
+    let #(name, handler) = entry
+    #(handler, dict.insert(params, name, string.join(segments, "/")))
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -294,14 +290,14 @@ pub fn allowed_methods(
 
 fn do_allowed(node: Node(handler), segments: List(String)) -> List(Method) {
   case segments {
-    [] -> list.append(dict.keys(node.handlers), wildcard_methods(node.wildcard))
+    [] -> list.append(dict.keys(node.handlers), dict.keys(node.wildcards))
     [seg, ..rest] -> {
       let lit = case dict.get(node.literals, seg) {
         Ok(child) -> do_allowed(child, rest)
         Error(_) -> []
       }
       let cap = captures_allowed(node.captures, seg, rest)
-      let wc = wildcard_methods(node.wildcard)
+      let wc = dict.keys(node.wildcards)
       list.append(lit, list.append(cap, wc))
     }
   }
@@ -327,15 +323,6 @@ fn captures_allowed(
       False -> []
     }
   })
-}
-
-fn wildcard_methods(
-  wildcard: Option(#(String, Node(handler))),
-) -> List(Method) {
-  case wildcard {
-    None -> []
-    Some(#(_, child)) -> dict.keys(child.handlers)
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -367,10 +354,11 @@ fn do_to_routes(
       do_to_routes(c.2, [ipath.Capture(c.0, c.1), ..acc])
     })
 
-  let wc = case node.wildcard {
-    None -> []
-    Some(#(name, child)) -> do_to_routes(child, [ipath.Wildcard(name), ..acc])
-  }
+  let wc =
+    list.map(dict.to_list(node.wildcards), fn(e) {
+      let #(method, #(name, handler)) = e
+      #(method, list.reverse([ipath.Wildcard(name), ..acc]), handler)
+    })
 
   list.append(current, list.append(lit, list.append(cap, wc)))
 }
