@@ -27,14 +27,22 @@ These are configuration errors — they should be caught in CI, not in productio
 ## Typed routes
 
 ```gleam
-pub const user_id = radiant.int("id")
-pub const post_id = radiant.int("pid")
-pub const slug    = radiant.str("slug")
+pub fn user_id() -> radiant.Param(Int) {
+  radiant.int("id")
+}
+
+pub fn post_id() -> radiant.Param(Int) {
+  radiant.int("pid")
+}
+
+pub fn slug() -> radiant.Param(String) {
+  radiant.str("slug")
+}
 
 router
-|> radiant.get1("/users/<id:int>", user_id, fn(_req, id) { ... })
-|> radiant.get2("/users/<id:int>/posts/<pid:int>", user_id, post_id, fn(_req, uid, pid) { ... })
-|> radiant.get1("/posts/<slug:string>", slug, fn(_req, s) { ... })
+|> radiant.get1("/users/<id:int>", user_id(), fn(_req, id) { ... })
+|> radiant.get2("/users/<id:int>/posts/<pid:int>", user_id(), post_id(), fn(_req, uid, pid) { ... })
+|> radiant.get1("/posts/<slug:string>", slug(), fn(_req, s) { ... })
 ```
 
 Variants exist for all methods: `get1`–`get6`, `post1`–`post6`, `put1`–`put6`, `patch1`–`patch6`, `delete1`–`delete6`.
@@ -63,16 +71,16 @@ radiant.path_for("/users/<id:int>", [#("id", "42")])
 radiant.path_for("/users/<id:int>", [])
 // → Error(MissingPathParam("id"))
 
-// Typed — pass the same Param constants used for routing
-radiant.path_for1("/users/<id:int>", user_id, 42)
+// Typed — pass the same Param functions used for routing
+radiant.path_for1("/users/<id:int>", user_id(), 42)
 // → Ok("/users/42")
 
-radiant.path_for2("/users/<id:int>/posts/<pid:int>", user_id, 1, post_id, 99)
+radiant.path_for2("/users/<id:int>/posts/<pid:int>", user_id(), 1, post_id(), 99)
 // → Ok("/users/1/posts/99")
 ```
 
-**Rename safety**: if you share the same `Param` constant between route registration and `path_for`,
-updating the constant's name is enough — `validate_param` panics at startup if the name no longer
+**Rename safety**: if you share the same `Param` function between route registration and `path_for`,
+updating the param name is enough — `get1` and friends panic at startup if the name no longer
 matches the pattern.
 
 **Pattern reuse**: define pattern strings as module-level constants to keep routing and URL building in sync:
@@ -80,9 +88,9 @@ matches the pattern.
 ```gleam
 pub const user_path = "/users/<id:int>"
 
-router |> radiant.get1(user_path, user_id, handler)
+router |> radiant.get1(user_path, user_id(), handler)
 
-radiant.path_for1(user_path, user_id, 42)
+radiant.path_for1(user_path, user_id(), 42)
 ```
 
 ## Route introspection

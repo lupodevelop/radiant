@@ -41,9 +41,11 @@ radiant.get("/users/<id:int>", fn(req) {
 **Typed** — use `get1`/`get2`/... and receive the parsed value directly:
 
 ```gleam
-pub const user_id = radiant.int("id")
+pub fn user_id() -> radiant.Param(Int) {
+  radiant.int("id")
+}
 
-radiant.get1("/users/<id:int>", user_id, fn(_req, id) {
+radiant.get1("/users/<id:int>", user_id(), fn(_req, id) {
   // id: Int — already parsed, guaranteed by the router
   radiant.json("{\"id\":" <> int.to_string(id) <> "}")
 })
@@ -99,14 +101,16 @@ radiant.response(418, "I'm a teapot")
 Pass data from middleware to handlers without `Dynamic`:
 
 ```gleam
-// Define the key as a module-level constant — shared between middleware and handler
-pub const user_key: radiant.Key(User) = radiant.key_named("auth", "user")
+// Annotate the return type: it ties the key to one value type
+pub fn user_key() -> radiant.Key(User) {
+  radiant.key_named("auth", "user")
+}
 
 // In middleware: store the authenticated user
 fn auth_middleware(next) {
   fn(req) {
     case authenticate(req) {
-      Ok(user) -> next(radiant.set_context(req, user_key, user))
+      Ok(user) -> next(radiant.set_context(req, user_key(), user))
       Error(_) -> radiant.unauthorized()
     }
   }
@@ -114,7 +118,7 @@ fn auth_middleware(next) {
 
 // In handler: retrieve it — type-safe, no Dynamic
 fn profile_handler(req) {
-  let assert Ok(user) = radiant.get_context(req, user_key)
+  let assert Ok(user) = radiant.get_context(req, user_key())
   radiant.ok("Hello " <> user.name)
 }
 ```
@@ -133,7 +137,7 @@ radiant.new()
   r
   |> radiant.get("/users", list_users)
   |> radiant.post("/users", create_user)
-  |> radiant.get1("/users/<id:int>", user_id, show_user)
+  |> radiant.get1("/users/<id:int>", user_id(), show_user)
 })
 ```
 

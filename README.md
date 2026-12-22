@@ -18,12 +18,14 @@ import gleam/int
 import radiant
 
 pub const user_path = "/users/<id:int>"
-pub const user_id = radiant.int("id")
+pub fn user_id() -> radiant.Param(Int) {
+  radiant.int("id")
+}
 
 pub fn router() -> radiant.Router {
   radiant.new()
   |> radiant.get("/", fn(_) { radiant.ok("hello") })
-  |> radiant.get1(user_path, user_id, fn(_, id) {
+  |> radiant.get1(user_path, user_id(), fn(_, id) {
     radiant.json("{\"id\":" <> int.to_string(id) <> "}")
   })
 }

@@ -65,7 +65,9 @@ Parse the request body as JSON and store the result in context. Returns 400 if t
 valid JSON or doesn't match the decoder. Skips parsing when the body is empty (GET, HEAD, DELETE).
 
 ```gleam
-pub const payload_key: radiant.Key(CreateUser) = radiant.key_named("routes", "create_user")
+pub fn payload_key() -> radiant.Key(CreateUser) {
+  radiant.key_named("routes", "create_user")
+}
 
 let decoder = {
   use name  <- decode.field("name", decode.string)
@@ -74,9 +76,9 @@ let decoder = {
 }
 
 radiant.new()
-|> radiant.middleware(radiant.json_body(payload_key, decoder))
+|> radiant.middleware(radiant.json_body(payload_key(), decoder))
 |> radiant.post("/users", fn(req) {
-  let assert Ok(payload) = radiant.get_context(req, payload_key)
+  let assert Ok(payload) = radiant.get_context(req, payload_key())
   // payload: CreateUser — no Dynamic, no decoding in the handler
   ...
 })
@@ -121,9 +123,9 @@ Use `wrap` when only one route needs a middleware:
 ```gleam
 let create_user =
   radiant.wrap(
-    radiant.json_body(payload_key, user_decoder),
+    radiant.json_body(payload_key(), user_decoder),
     fn(req) {
-      let assert Ok(user) = radiant.get_context(req, payload_key)
+      let assert Ok(user) = radiant.get_context(req, payload_key())
       radiant.created(user.name)
     },
   )
@@ -145,12 +147,22 @@ but expect different types, they silently overwrite each other in the context di
 
 ```gleam
 // Bad — collides with any other "user" key
-pub const user_key = radiant.key("user")
+pub fn user_key() -> radiant.Key(User) {
+  radiant.key("user")
+}
 
 // Good — module-qualified, collision-safe
-pub const user_key = radiant.key_named("auth_middleware", "user")
-pub const session_key = radiant.key_named("session_middleware", "session")
-pub const payload_key = radiant.key_named("routes", "create_user")
+pub fn user_key() -> radiant.Key(User) {
+  radiant.key_named("auth_middleware", "user")
+}
+
+pub fn session_key() -> radiant.Key(Session) {
+  radiant.key_named("session_middleware", "session")
+}
+
+pub fn payload_key() -> radiant.Key(CreateUser) {
+  radiant.key_named("routes", "create_user")
+}
 ```
 
 This matters most when you mix application and third-party middleware. `Key(a)` protects the
