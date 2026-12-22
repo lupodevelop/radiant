@@ -9,6 +9,7 @@ import gleam/json as gjson
 import gleam/list
 import gleam/result
 import gleam/string
+import gleam/uri
 import radiant/request
 import radiant/response as radiant_response
 import radiant/router
@@ -167,7 +168,8 @@ pub fn serve_static(
       case string.split_once(request.req_path(req), base) {
         Ok(#("", rest)) -> {
           let rel_path =
-            rest
+            uri.percent_decode(rest)
+            |> result.unwrap(rest)
             |> string.split("/")
             |> list.filter(fn(s) { s != "" && s != ".." })
             |> string.join("/")
@@ -177,7 +179,12 @@ pub fn serve_static(
             _ -> directory <> "/" <> rel_path
           }
 
-          case fs.is_file(full_path) {
+          // Backslashes are separators on Windows; NUL truncates C paths.
+          let safe =
+            !string.contains(rel_path, "\\")
+            && !string.contains(rel_path, "\u{0000}")
+
+          case safe && fs.is_file(full_path) {
             True -> {
               case fs.read_bits(full_path) {
                 Ok(bits) -> {

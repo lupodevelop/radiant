@@ -1845,3 +1845,15 @@ pub fn serve_static_root_prefix_test() {
 pub fn serve_static_empty_directory_panics_test() {
   should_panic(fn() { radiant.serve_static("/assets", "", mock_fs()) })
 }
+
+pub fn serve_static_decodes_path_test() {
+  let get = fn(path) {
+    radiant.handle(static_router("/assets"), radiant.test_get(path))
+  }
+
+  get("/assets/my%20file.css") |> radiant.should_have_body("pub/my file.css")
+  get("/assets/%2e%2e/%2e%2e%2fetc/passwd")
+  |> radiant.should_have_body("pub/etc/passwd")
+  get("/assets/..%5c..%5csecret") |> radiant.should_have_status(404)
+  get("/assets/a.css%00.png") |> radiant.should_have_status(404)
+}
