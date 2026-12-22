@@ -8,7 +8,7 @@ radiant.new()
 |> radiant.middleware(radiant.cors(radiant.default_cors()))
 |> radiant.middleware(radiant.log(io.println))
 |> radiant.middleware(radiant.rescue(fn(err) {
-  io.debug(err)
+  io.println_error(string.inspect(err))
   radiant.internal_server_error()
 }))
 |> radiant.get("/", handler)
@@ -51,7 +51,7 @@ Logs `METHOD /path` before the handler and `METHOD /path → STATUS` after.
 
 ```gleam
 radiant.middleware(radiant.rescue(fn(err) {
-  io.debug(err)
+  io.println_error(string.inspect(err))
   radiant.internal_server_error()
 }))
 ```
@@ -104,11 +104,17 @@ implementation for tests.
 A middleware is `fn(fn(Req) -> Response) -> fn(Req) -> Response`.
 
 ```gleam
+// gleam add gleam_time
+import gleam/time/duration
+import gleam/time/timestamp
+
 fn timing_middleware(next: fn(radiant.Req) -> Response(BitArray)) -> fn(radiant.Req) -> Response(BitArray) {
   fn(req) {
-    let start = erlang.system_time(erlang.Millisecond)
-    let resp  = next(req)
-    let elapsed = erlang.system_time(erlang.Millisecond) - start
+    let start = timestamp.system_time()
+    let resp = next(req)
+    let elapsed =
+      timestamp.difference(start, timestamp.system_time())
+      |> duration.to_milliseconds
     resp |> radiant.with_header("x-response-time", int.to_string(elapsed) <> "ms")
   }
 }
