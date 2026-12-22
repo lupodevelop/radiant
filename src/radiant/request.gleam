@@ -197,5 +197,4 @@ pub fn get_context(req: Req, k: Key(a)) -> Result(a, RadiantError) {
 }
 
 @external(erlang, "gleam_stdlib", "identity")
-@external(javascript, "../gleam_stdlib.mjs", "identity")
 fn unsafe_coerce(a: a) -> b
