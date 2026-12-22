@@ -83,7 +83,7 @@ pub fn cors(config: CorsConfig) -> Middleware {
             int.to_string(config.max_age),
           )
         False -> {
-          let resp = next(req)
+          let resp = next(req) |> vary_on_origin
           case allowed {
             True ->
               resp
@@ -91,7 +91,6 @@ pub fn cors(config: CorsConfig) -> Middleware {
                 "access-control-allow-origin",
                 origin,
               )
-              |> vary_on_origin
             False -> resp
           }
         }

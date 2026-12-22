@@ -1899,3 +1899,8 @@ pub fn cors_preserves_vary_test() {
   cors_vary(["Accept, Origin"], allowed) |> should.equal("Accept, Origin")
   cors_vary(["*"], allowed) |> should.equal("*")
 }
+
+pub fn cors_varies_without_allowed_origin_test() {
+  cors_vary([], Error(Nil)) |> should.equal("origin")
+  cors_vary([], Ok("https://evil.com")) |> should.equal("origin")
+}
