@@ -518,9 +518,8 @@ pub fn mount(router: Router, prefix: String, sub_router: Router) -> Router {
       list.fold(sub_router.middlewares, handler, fn(h, mw) { mw(h) })
 
     let full_segments = list.append(prefix_segs, segments)
-    let new_tree =
-      tree.insert(acc_router.tree, method, full_segments, with_middlewares)
-    Router(..acc_router, tree: new_tree)
+    ipath.validate(full_segments, segments_to_pattern(full_segments))
+    add_route_raw(acc_router, method, full_segments, with_middlewares)
   })
 }
 
@@ -791,6 +790,19 @@ fn validate_param(
   segments: List(ipath.Segment),
   pattern: String,
 ) -> Nil {
+  case
+    p.ptype == ipath.IntT && list.contains(segments, ipath.Wildcard(p.name))
+  {
+    True ->
+      panic as {
+        "Radiant: int param '"
+        <> p.name
+        <> "' cannot be used on a wildcard in pattern '"
+        <> pattern
+        <> "'. Use str instead."
+      }
+    False -> Nil
+  }
   case
     list.any(segments, fn(seg) {
       case seg {
