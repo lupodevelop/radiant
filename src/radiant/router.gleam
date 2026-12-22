@@ -527,17 +527,11 @@ pub fn handle(router: Router, req: Request(BitArray)) -> Response(BitArray) {
   let dispatch = fn(r: radiant_request.Req) -> Response(BitArray) {
     let segments = ipath.split(radiant_request.req_path(r))
     case tree.match(router.tree, radiant_request.method(r), segments) {
-      Ok(#(handler, method, params)) -> {
-        let resp =
-          r
-          |> radiant_request.with_params(params)
-          |> radiant_request.with_method(method)
-          |> handler
-        case radiant_request.method(r) {
-          Head -> Response(..resp, body: <<>>)
-          _ -> resp
-        }
-      }
+      Ok(#(handler, method, params)) ->
+        r
+        |> radiant_request.with_params(params)
+        |> radiant_request.with_method(method)
+        |> handler
       Error(Nil) ->
         case tree.allowed_methods(router.tree, segments) {
           [] -> router.fallback(r)
@@ -553,7 +547,11 @@ pub fn handle(router: Router, req: Request(BitArray)) -> Response(BitArray) {
 
   let final_handler =
     list.fold(router.middlewares, dispatch, fn(handler, mw) { mw(handler) })
-  final_handler(radiant_request.from_request(req))
+  let resp = final_handler(radiant_request.from_request(req))
+  case req.method {
+    Head -> Response(..resp, body: <<>>)
+    _ -> resp
+  }
 }
 
 pub fn handle_with(

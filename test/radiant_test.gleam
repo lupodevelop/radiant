@@ -1782,3 +1782,20 @@ pub fn explicit_head_wins_on_same_pattern_test() {
   radiant.handle(router, radiant.test_head("/f/x"))
   |> radiant.should_have_status(204)
 }
+
+pub fn head_never_returns_a_body_test() {
+  let with_body = fn(_req) { radiant.not_found_with("missing") }
+  let head = radiant.test_head("/x")
+
+  radiant.new()
+  |> radiant.fallback(with_body)
+  |> radiant.handle(head)
+  |> radiant.should_have_status(404)
+  |> radiant.should_have_body("")
+
+  radiant.new()
+  |> radiant.middleware(fn(_next) { with_body })
+  |> radiant.handle(head)
+  |> radiant.should_have_status(404)
+  |> radiant.should_have_body("")
+}
