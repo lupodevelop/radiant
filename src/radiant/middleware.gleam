@@ -152,6 +152,11 @@ pub fn serve_static(
   from directory: String,
   via fs: FileSystem,
 ) -> Middleware {
+  case directory {
+    "" ->
+      panic as "Radiant: serve_static directory cannot be empty. Use \".\" for the current directory."
+    _ -> Nil
+  }
   let base = case string.split(prefix, "/") |> list.filter(fn(s) { s != "" }) {
     [] -> "/"
     segments -> "/" <> string.join(segments, "/") <> "/"

@@ -1841,3 +1841,7 @@ pub fn serve_static_root_prefix_test() {
   radiant.handle(static_router("/"), radiant.test_get("/a.css"))
   |> radiant.should_have_body("pub/a.css")
 }
+
+pub fn serve_static_empty_directory_panics_test() {
+  should_panic(fn() { radiant.serve_static("/assets", "", mock_fs()) })
+}
