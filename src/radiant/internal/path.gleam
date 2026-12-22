@@ -121,6 +121,7 @@ fn parse_bracket_capture(rest: String, full_pattern: String) -> Segment {
     True -> {
       let content = string.drop_end(rest, 1)
       case string.split_once(content, ":") {
+        Ok(#("", _)) -> parse_capture("", full_pattern)
         Ok(#(name, "int")) -> Capture(name, IntT)
         Ok(#(name, "string")) -> Capture(name, StringT)
         Ok(#(_, t)) ->

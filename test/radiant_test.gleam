@@ -1748,3 +1748,9 @@ pub fn int_param_on_wildcard_panics_test() {
     })
   })
 }
+
+pub fn empty_typed_capture_name_panics_test() {
+  let ok = fn(_req) { radiant.ok("ok") }
+  should_panic(fn() { radiant.new() |> radiant.get("/<:int>", ok) })
+  should_panic(fn() { radiant.new() |> radiant.get("/<:string>", ok) })
+}
