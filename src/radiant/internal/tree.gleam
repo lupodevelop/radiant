@@ -303,6 +303,12 @@ pub fn allowed_methods(
   segments: List(String),
 ) -> List(Method) {
   do_allowed(node, segments)
+  |> list.flat_map(fn(method) {
+    case method {
+      Get -> [Get, Head]
+      _ -> [method]
+    }
+  })
   |> list.unique
 }
 

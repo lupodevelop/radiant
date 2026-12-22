@@ -82,7 +82,7 @@ pub fn wrong_method_test() {
   my_app.router()
   |> radiant.handle(radiant.test_post("/users/1", ""))
   |> radiant.should_have_status(405)
-  |> radiant.should_have_header("allow", "GET")
+  |> radiant.should_have_header("allow", "GET, HEAD")
 }
 
 pub fn non_integer_param_test() {

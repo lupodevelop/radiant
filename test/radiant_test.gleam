@@ -70,7 +70,7 @@ pub fn method_mismatch_test() {
 
   let resp = radiant.handle(router, radiant.test_post("/users", ""))
   resp.status |> should.equal(405)
-  response.get_header(resp, "allow") |> should.equal(Ok("GET"))
+  response.get_header(resp, "allow") |> should.equal(Ok("GET, HEAD"))
 }
 
 pub fn head_falls_through_to_get_test() {
@@ -774,9 +774,9 @@ pub fn method_not_allowed_multiple_methods_test() {
 
   let resp = radiant.handle(router, radiant.test_delete("/items"))
   resp.status |> should.equal(405)
-  // Allow header should contain both GET and POST
+  // GET implies HEAD
   let assert Ok(allow) = response.get_header(resp, "allow")
-  allow |> should.equal("GET, POST")
+  allow |> should.equal("GET, HEAD, POST")
 }
 
 pub fn true_not_found_returns_404_test() {
@@ -1798,4 +1798,18 @@ pub fn head_never_returns_a_body_test() {
   |> radiant.handle(head)
   |> radiant.should_have_status(404)
   |> radiant.should_have_body("")
+}
+
+pub fn allow_lists_head_with_get_test() {
+  let ok = fn(_req) { radiant.ok("ok") }
+
+  radiant.new()
+  |> radiant.get("/a", ok)
+  |> radiant.handle(radiant.test_delete("/a"))
+  |> radiant.should_have_header("allow", "GET, HEAD")
+
+  radiant.new()
+  |> radiant.post("/a", ok)
+  |> radiant.handle(radiant.test_head("/a"))
+  |> radiant.should_have_header("allow", "POST")
 }
